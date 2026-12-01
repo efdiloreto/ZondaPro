@@ -185,6 +185,12 @@ class Edificio:
         Returns:
             El volumen interno del edificio.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            altura = self.altura_cumbrera - self.altura_alero
+            # Integral de las secciones horizontales del volumen de cubierta.
+            return self.ancho * self.longitud * self.altura_alero + altura * (
+                self.ancho * self.longitud / 2 - self.ancho**2 / 6
+            )
         return self._area_frontal() * self.longitud
 
     @cached_property

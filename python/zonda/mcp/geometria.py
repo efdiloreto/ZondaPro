@@ -98,7 +98,10 @@ def zonas_edificio(estructura: Edificio) -> dict:
         cubierta, alero y parapeto, indexados por dirección del viento) y, si
         el Reglamento da lineamientos, la de componentes en ``"componentes"``
         (paredes, cubierta, alero y parapeto, indexados por zona). La clave
-        ``"componentes"`` puede faltar cuando no hay lineamientos.
+        ``"componentes"`` puede faltar cuando no hay lineamientos. En cuatro
+        aguas, cubierta[dirección][índice] agrupa los polígonos de la fila
+        correspondiente, en el orden de resultados_sprfv filtrados por zona
+        CUBIERTA y dirección; cada índice puede contener varios faldones.
     """
     escena = Escena3D()
     director_sprfv = edificio.PresionesSprfvMetodoDireccional(

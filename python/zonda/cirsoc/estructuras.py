@@ -31,6 +31,7 @@ from zonda.enums import (
     TipoCubierta,
     TipoTerrenoTopografia,
 )
+from zonda.excepciones import ErrorLineamientos
 
 if TYPE_CHECKING:
     from zonda.cirsoc.resultados import (
@@ -246,6 +247,10 @@ class CubiertaAislada:
                 clave es el nombre del componente y el valor es su área
                 efectiva de viento en m².
         """
+        if tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            raise ErrorLineamientos(
+                "La cubierta aislada a cuatro aguas no está implementada; usar la tipología edificio cuando corresponda."
+            )
         self.ancho = ancho
         self.longitud = longitud
         self.altura_alero = altura_alero

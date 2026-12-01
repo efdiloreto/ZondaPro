@@ -69,6 +69,7 @@ Aberturas = list[Annotated[float, Field(ge=0, le=100)]]
 """Los porcentajes de abertura de paredes y cubierta."""
 
 TipoCubiertaMcp = Literal["PLANA", "UN_AGUA", "DOS_AGUAS"]
+TipoCubiertaEdificioMcp = Literal["PLANA", "UN_AGUA", "DOS_AGUAS", "CUATRO_AGUAS"]
 CerramientoMcp = Literal["CERRADO", "PARCIALMENTE_CERRADO", "ABIERTO"]
 CategoriaExposicionMcp = Literal["B", "C", "D"]
 FlexibilidadMcp = Literal["RIGIDA", "FLEXIBLE"]
@@ -141,7 +142,7 @@ def calcular_edificio(
     longitud: Positivo,
     altura_alero: Positivo,
     altura_cumbrera: Positivo,
-    tipo_cubierta: TipoCubiertaMcp,
+    tipo_cubierta: TipoCubiertaEdificioMcp,
     cerramiento: CerramientoMcp,
     velocidad: Positivo,
     categoria_exp: CategoriaExposicionMcp,
@@ -184,7 +185,7 @@ def calcular_edificio(
         altura_alero: La altura de alero, en m, medida desde el nivel 0.
         altura_cumbrera: La altura de cumbrera, en m, medida desde el nivel 0.
             Se ignora si la cubierta es plana.
-        tipo_cubierta: El tipo de cubierta: PLANA, UN_AGUA o DOS_AGUAS.
+        tipo_cubierta: PLANA, UN_AGUA, DOS_AGUAS o CUATRO_AGUAS. En cuatro aguas, ancho ≤ longitud, pendiente uniforme y sin alero ni parapeto.
         cerramiento: El cerramiento del edificio: CERRADO,
             PARCIALMENTE_CERRADO o ABIERTO.
         velocidad: La velocidad del viento, en m/s.

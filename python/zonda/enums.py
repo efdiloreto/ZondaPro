@@ -148,6 +148,7 @@ class TipoCubierta(Enum):
     PLANA = "plana"
     UN_AGUA = "un agua"
     DOS_AGUAS = "dos aguas"
+    CUATRO_AGUAS = "cuatro aguas"
 
 
 class TipoSuperficieFriccion(Enum):

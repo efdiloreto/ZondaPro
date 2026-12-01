@@ -458,6 +458,20 @@ def _bloques_sprfv(edificio: Edificio, unidades: dict[str, Unidad]) -> list[Bloq
         )
     ]
 
+    if edificio.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+        bloques.append(
+            Nota(
+                "La dirección se refiere a la cumbrera global. Con viento paralelo se "
+                "aplican bandas a toda la cubierta. Con viento normal y pendiente ≥ 10°, "
+                "la proyección de la cumbrera divide los campos de barlovento y sotavento, "
+                "incluidos los faldones triangulares. No se aplica la reducción opcional "
+                "por área de Cp = -1,3. Cada caso exterior se combina con ambos signos "
+                "de presión interna. Las presiones no incluyen el armado de los casos "
+                "globales y torsionales de la Figura 2.4-8.",
+                "Cuatro aguas - Figura 2.4-1",
+            )
+        )
+
     parapeto = edificio.resultados_sprfv.filtrar(zona=ZonaEdificio.PARAPETO)
     if parapeto:
         bloques.append(

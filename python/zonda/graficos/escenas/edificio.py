@@ -25,7 +25,7 @@ las condicionales del Reglamento.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from zonda.enums import (
     DireccionVientoMetodoDireccionalSprfv,
@@ -75,7 +75,11 @@ class PresionesSprfvMetodoDireccional(PresionesMixin):
         self.escena = escena
         self.unidad = unidad
 
-        self.alturas_presiones_frente = edificio.geometria.alturas.tolist()
+        self.alturas_presiones_frente = (
+            edificio.geometria.alturas_alero
+            if edificio.tipo_cubierta == TipoCubierta.CUATRO_AGUAS
+            else edificio.geometria.alturas
+        ).tolist()
         self.alturas_presiones_lateral = edificio.geometria.alturas_alero.tolist()
 
         resultados = edificio.resultados_sprfv
@@ -333,6 +337,27 @@ class PresionesSprfvMetodoDireccional(PresionesMixin):
             regenerar_actores: Indica si los actores deben ser regenerados. Si es False, los actores no se cambian pero
             se actualiza la presión sobre los mismos.
         """
+        if self.director.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            aplicar_func_recursivamente(
+                self.director.actores_cubierta, lambda actor: actor.ocultar()
+            )
+            filas_hip = [
+                f
+                for f in self.director.filas_cuatro_aguas
+                if f.direccion == self._direccion_actual
+            ]
+            grupos = cast(dict, self.director.actores_cubierta)[self._direccion_actual]
+            for fila, actores in zip(filas_hip, grupos.values(), strict=True):
+                caso = fila.caso
+                if fila.posicion is None and caso is None:
+                    caso = TipoPresionCubiertaBarloventoSprfv.NEGATIVA
+                if caso is not None and caso != self._tipo_presion_cubierta_barlovento:
+                    continue
+                for actor in actores:
+                    actor.asignar_presion(
+                        fila.presion(self._gcpi_actual), unidad=self.unidad, fila=fila
+                    )
+            return
         if regenerar_actores:
             if self._actores_actuales_cubierta is not None:
                 aplicar_func_recursivamente(
@@ -435,7 +460,10 @@ class PresionesSprfvMetodoDireccional(PresionesMixin):
         """Actualiza el título de la escena."""
         texto = f"Viento {self._direccion_actual.value.capitalize()} a la Cumbrera"
         texto += f" ({self._textos_presion_interna[self._gcpi_actual]}GCpi)"
-        if self._direccion_actual == DireccionVientoMetodoDireccionalSprfv.NORMAL:
+        if (
+            self._direccion_actual == DireccionVientoMetodoDireccionalSprfv.NORMAL
+            or self.director.tipo_cubierta == TipoCubierta.CUATRO_AGUAS
+        ):
             posicion_cubierta_un_agua = getattr(
                 self, "_posicion_cubierta_un_agua_actual", None
             )

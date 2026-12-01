@@ -19,6 +19,7 @@ import itertools
 from dataclasses import replace
 from functools import cached_property
 from math import log10
+from typing import cast
 
 import numpy as np
 
@@ -303,6 +304,25 @@ VALORES_CUBIERTA_COMPONENTES: dict[
             "cp": (0.9, 0.5),
             "area": (1, 20),
         },
+    },
+    # Tablas C 5.3-6 a C 5.3-8, Figuras 5.3-2E/F/G (cuatro aguas).
+    "Tabla C 5.3-6": {
+        ZonaComponenteCubiertaEdificio.UNO: {"cp": (-1.8, -0.8), "area": (2, 20)},
+        ZonaComponenteCubiertaEdificio.DOS: {"cp": (-2.4, -1.3), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TRES: {"cp": (-2.6, -1.4), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TODAS: {"cp": (0.7, 0.3), "area": (1, 10)},
+    },
+    "Tabla C 5.3-7": {
+        ZonaComponenteCubiertaEdificio.UNO: {"cp": (-1.4, -0.8), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.DOS: {"cp": (-2.0, -1.0), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TRES: {"cp": (-2.0, -1.0), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TODAS: {"cp": (0.7, 0.3), "area": (1, 10)},
+    },
+    "Tabla C 5.3-8": {
+        ZonaComponenteCubiertaEdificio.UNO: {"cp": (-1.5, -0.7), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.DOS: {"cp": (-1.8, -0.8), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TRES: {"cp": (-2.4, -1.0), "area": (1, 20)},
+        ZonaComponenteCubiertaEdificio.TODAS: {"cp": (0.7, 0.3), "area": (1, 10)},
     },
     # Figura 5.3-5A (cubierta a un agua, 3° < ángulo <= 10° y altura media
     # <= 20 m).
@@ -667,6 +687,8 @@ class CubiertaSprfvMetodoDireccional:
         Returns:
             Un coeficiente por cada zona o posición y dirección del viento.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return self._entradas_cuatro_aguas()
         return self._entradas_cubierta()
 
     def _entradas_cubierta(self) -> tuple[EntradaCp, ...]:
@@ -689,6 +711,59 @@ class CubiertaSprfvMetodoDireccional:
             )
         else:
             entradas += self._entradas_por_posicion()
+        return tuple(entradas)
+
+    def _entradas_cuatro_aguas(self) -> tuple[EntradaCp, ...]:
+        """Figura 2.4-1: la dirección se refiere a la cumbrera del edificio.
+
+        Paralelo: bandas en toda la cubierta, incluidos los extremos triangulares.
+        Normal con θ < 10°: bandas en toda la cubierta. Desde 10°: campo de
+        barlovento/sotavento partido por la proyección de la cumbrera, también
+        sobre los faldones triangulares. No se aplica la reducción opcional de
+        -1,3 por área; no se traslada a cuatro aguas el área de dos aguas.
+        """
+        entradas = []
+        for direccion, largo, ancho in (
+            (DireccionVientoMetodoDireccionalSprfv.PARALELO, self.longitud, self.ancho),
+            (DireccionVientoMetodoDireccionalSprfv.NORMAL, self.ancho, self.longitud),
+        ):
+            if (
+                direccion == DireccionVientoMetodoDireccionalSprfv.NORMAL
+                and not self.normal_como_paralelo
+            ):
+                for caso, cp in self._cp_cubierta_barlovento(
+                    reducir_por_area=False
+                ).items():
+                    entradas.append(
+                        self._entrada(
+                            cp,
+                            direccion=direccion,
+                            posicion=PosicionCubiertaAleroSprfv.BARLOVENTO,
+                            caso=caso,
+                        )
+                    )
+                entradas.append(
+                    self._entrada(
+                        self._cp_cubierta_sotavento(),
+                        direccion=direccion,
+                        posicion=PosicionCubiertaAleroSprfv.SOTAVENTO,
+                    )
+                )
+                continue
+            zonas = self._zonas_cubierta(largo)
+            cps = self._cp_cubierta_angulo_menor_diez(
+                largo, ancho, len(zonas), reducir_por_area=False
+            )
+            for rango, cp in zip(zonas, cps, strict=True):
+                for caso_banda, valor in (
+                    (None, cp),
+                    (TipoPresionCubiertaBarloventoSprfv.POSITIVA, -0.18),
+                ):
+                    entradas.append(
+                        self._entrada(
+                            valor, direccion=direccion, rango=rango, caso=caso_banda
+                        )
+                    )
         return tuple(entradas)
 
     def _entrada(
@@ -804,7 +879,12 @@ class CubiertaSprfvMetodoDireccional:
         return "Figura 2.4-1 (cont.)"
 
     def _cp_cubierta_angulo_menor_diez(
-        self, dimension_paralela: float, dimension_normal: float, numero_de_zonas: int
+        self,
+        dimension_paralela: float,
+        dimension_normal: float,
+        numero_de_zonas: int,
+        *,
+        reducir_por_area: bool = True,
     ) -> np.ndarray:
         """Calcula los coeficientes de presion cuando el viento actua normal a
         la cumbrera o cuando el viento actua normal a la cumbrera y la cubierta
@@ -814,6 +894,8 @@ class CubiertaSprfvMetodoDireccional:
             dimension_paralela: La longitud de la dimension paralela a la dirección del viento.
             dimension_normal: La longitud de la dimension normal a la dirección del viento.
             numero_de_zonas: El numero de zonas de aplicación del viento.
+            reducir_por_area: Aplicar la reducción opcional de -1,3 de la
+                Figura 2.4-1. En cuatro aguas se conserva el valor sin reducir.
 
         Returns:
             Los valores de cp para cubierta con viento paralelo a la cumbrera o con viento normal a la cumbrera y
@@ -829,7 +911,9 @@ class CubiertaSprfvMetodoDireccional:
             dimension_paralela,
             dimension_normal,
         )
-        reduccion = np.interp(area, (10, 25, 100), (1.0, 0.9, 0.8))
+        reduccion = (
+            np.interp(area, (10, 25, 100), (1.0, 0.9, 0.8)) if reducir_por_area else 1.0
+        )
         relaciones_altura_longitud = (0.5, 1.0)
         cp = ((-0.9, -1.3 * reduccion), (-0.9, -0.7), (-0.5, -0.7), (-0.3, -0.7))
         cp_iter = (
@@ -845,8 +929,14 @@ class CubiertaSprfvMetodoDireccional:
 
     def _cp_cubierta_barlovento(
         self,
+        *,
+        reducir_por_area: bool = True,
     ) -> dict[TipoPresionCubiertaBarloventoSprfv, float]:
         """Calcula por interpolación los coeficientes de presión para la cubierta a barlovento.
+
+        Args:
+            reducir_por_area: Aplicar la reducción opcional de -1,3. False
+                conserva el coeficiente íntegro sin asumir un área de aplicación.
 
         Returns:
             Los coeficientes de presión para cubierta a barlovento.
@@ -859,7 +949,9 @@ class CubiertaSprfvMetodoDireccional:
                 "No se pueden calcular los valores, el ángulo de cubierta debe ser ≥ 10° para usar este método."
             )
         area = self._area_cp_cubierta(self.altura_media, self.longitud, self.ancho)
-        reduccion = np.interp(area, (10, 25, 100), (1, 0.9, 0.8))
+        reduccion = (
+            np.interp(area, (10, 25, 100), (1, 0.9, 0.8)) if reducir_por_area else 1.0
+        )
         relaciones_altura_longitud = (0.25, 0.5, 1)
         angulos = (10, 15, 20, 25, 30, 35, 45, 60, 80)
         valores_cp_presion_negativa = (
@@ -1164,6 +1256,35 @@ class CubiertaComponentes:
         """
         if self.componentes is None:
             return ()
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS and 27 < self.angulo < 45:
+            # Figura 5.3-2G, Nota 6: interpolar los GCp ya evaluados al área
+            # efectiva, por cada zona; no cambiar el área efectiva del panel.
+            entradas = []
+            proporcion = (self.angulo - 27) / 18
+            for nombre, area in self.componentes.items():
+                for zona, valores in VALORES_CUBIERTA_COMPONENTES[
+                    "Tabla C 5.3-7"
+                ].items():
+                    fin = VALORES_CUBIERTA_COMPONENTES["Tabla C 5.3-8"][zona]
+                    cp27 = calcular_cp_componente(
+                        cast(ParNumerico, valores["cp"]),
+                        cast(ParNumerico, valores["area"]),
+                        area,
+                    )
+                    cp45 = calcular_cp_componente(
+                        cast(ParNumerico, fin["cp"]),
+                        cast(ParNumerico, fin["area"]),
+                        area,
+                    )
+                    entradas.append(
+                        self._entrada(
+                            nombre,
+                            zona,
+                            cp27 + proporcion * (cp45 - cp27),
+                            tipo_presion_componente(zona),
+                        )
+                    )
+            return tuple(entradas)
         # Copia por llamada: abajo se reemplazan y se sacan entradas según el
         # alero y la nota de parapeto, y la constante es compartida.
         caso_cp = {
@@ -1302,6 +1423,28 @@ class CubiertaComponentes:
             ErrorLineamientos: Cuando la geometría excede el alcance del
                 reglamento 2025 para componentes y revestimientos de cubierta.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            if self.es_alero:
+                raise excepciones.ErrorLineamientos(
+                    "Voladizos de cuatro aguas aún no implementados (Art. 5.7)."
+                )
+            if self.altura_media > 20:
+                raise excepciones.ErrorLineamientos(
+                    "C&R de cuatro aguas con h > 20 m aún no implementado."
+                )
+            if self.angulo <= 7:
+                return "Tabla C 5.3-2"
+            if self.angulo <= 20:
+                return "Tabla C 5.3-6"
+            if self.angulo <= 27:
+                return "Tabla C 5.3-7"
+            if self.angulo < 45:
+                return "Figura 5.3-2G, Nota 6"
+            if self.angulo == 45:
+                return "Tabla C 5.3-8"
+            raise excepciones.ErrorLineamientos(
+                "Cuatro aguas: C&R requiere pendiente ≤ 45°."
+            )
         if self.tipo_cubierta == TipoCubierta.UN_AGUA:
             return self._referencia_un_agua()
         if self.altura_media > 20:

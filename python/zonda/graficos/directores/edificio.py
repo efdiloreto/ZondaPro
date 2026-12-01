@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from zonda.cirsoc.geometria import cuatro_aguas
 from zonda.enums import (
     DireccionVientoMetodoDireccionalSprfv,
     ParedEdificioSprfv,
@@ -32,6 +33,7 @@ from zonda.enums import (
     TipoCubierta,
     ZonaComponenteCubiertaEdificio,
     ZonaComponenteParedEdificio,
+    ZonaEdificio,
     ZonaParapeto,
 )
 from zonda.excepciones import ErrorLineamientos
@@ -236,6 +238,17 @@ class Geometria:
         Returns:
             Las coordenadas para cada zona de la cubierta.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return tuple(
+                cuatro_aguas.elevar(
+                    cara,
+                    self.ancho,
+                    -self.longitud,
+                    self.altura_alero,
+                    self.altura_cumbrera,
+                )
+                for cara in cuatro_aguas.faldones(self.ancho, -self.longitud)
+            )
         if self.tipo_cubierta == TipoCubierta.PLANA:
             return self._cubierta_plana(z_inicio, z_fin)
         if self.tipo_cubierta == TipoCubierta.DOS_AGUAS:
@@ -413,6 +426,10 @@ class Geometria:
         Returns:
             El volumen del edificio.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return self.ancho * abs(self.longitud) * self.altura_alero + (
+                self.altura_cumbrera - self.altura_alero
+            ) * (self.ancho * abs(self.longitud) / 2 - self.ancho**2 / 6)
         pared = self.actores_paredes[ParedEdificioSprfv.BARLOVENTO]
         return pared.poligono.area() * abs(self.longitud)
 
@@ -486,6 +503,15 @@ class Geometria:
         Returns:
             Las coordenadas de una pared de frente.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return coords_pared_rectangular(
+                self.ancho,
+                self.altura_alero,
+                self.altura_alero,
+                z0=z0,
+                elevacion=self.elevacion,
+                invertir_sentido=invertir_sentido,
+            )
         if self.tipo_cubierta != TipoCubierta.DOS_AGUAS:
             if self.tipo_cubierta == TipoCubierta.PLANA:
                 altura_der = self.altura_alero
@@ -625,6 +651,9 @@ class PresionesSprfvMetodoDireccional(Geometria):
         )
 
         self.tabla_colores = tabla_colores  # Es usada por el decorador.
+        self.filas_cuatro_aguas = tuple(
+            edificio.resultados_sprfv.filtrar(zona=ZonaEdificio.CUBIERTA)
+        )
         self._zonas_cubierta = edificio.cp.cubierta.sprfv.zonas
         self._zonas_cubierta_normal = self._zonas_cubierta[
             DireccionVientoMetodoDireccionalSprfv.NORMAL
@@ -762,6 +791,11 @@ class PresionesSprfvMetodoDireccional(Geometria):
         Returns:
             Las coordenadas para cada zona de la cubierta para cada direccion del viento.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return {
+                direccion: self._cubierta_cuatro_aguas(direccion)
+                for direccion in DireccionVientoMetodoDireccionalSprfv
+            }
         return {
             DireccionVientoMetodoDireccionalSprfv.PARALELO: self._cubierta_paralelo_cumbrera(),
             DireccionVientoMetodoDireccionalSprfv.NORMAL: self._cubierta_normal_cumbrera(),
@@ -776,6 +810,8 @@ class PresionesSprfvMetodoDireccional(Geometria):
         Returns:
             Las coordenadas el o los aleros.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return {}
         alero_func = super().alero.__wrapped__
         alero_normal = alero_func(self, 0, self.longitud)
         bool_cubierta_un_agua = self.tipo_cubierta == TipoCubierta.UN_AGUA
@@ -835,6 +871,43 @@ class PresionesSprfvMetodoDireccional(Geometria):
 
     def volumen(self):
         raise NotImplementedError()
+
+    def _cubierta_cuatro_aguas(self, direccion):
+        """Un grupo de polígonos por fila, recortados sobre los faldones reales."""
+        caras = cuatro_aguas.faldones(self.ancho, -self.longitud)
+        paralelo = direccion == DireccionVientoMetodoDireccionalSprfv.PARALELO
+        salida = []
+        for fila in self.filas_cuatro_aguas:
+            if fila.direccion != direccion:
+                continue
+            poligonos = []
+            for cara in caras:
+                if fila.posicion is not None:
+                    # La extensión de la cumbrera divide los campos de presión,
+                    # no las caras físicas: un triángulo participa en ambos.
+                    inicio, fin = (
+                        (self.ancho / 2, self.ancho)
+                        if fila.posicion == PosicionCubiertaAleroSprfv.BARLOVENTO
+                        else (0, self.ancho / 2)
+                    )
+                    cara = cuatro_aguas.franja(cara, 0, inicio, fin)
+                if fila.rango is not None:
+                    inicio, fin = fila.rango
+                    if not paralelo:
+                        inicio, fin = self.ancho - fin, self.ancho - inicio
+                    cara = cuatro_aguas.franja(cara, 1 if paralelo else 0, inicio, fin)
+                if cara:
+                    poligonos.append(
+                        cuatro_aguas.elevar(
+                            cara,
+                            self.ancho,
+                            -self.longitud,
+                            self.altura_alero,
+                            self.altura_cumbrera,
+                        )
+                    )
+            salida.append(tuple(poligonos))
+        return dict(enumerate(salida))
 
     def _cubierta_paralelo_cumbrera(self):
         """Determina las coordenadas para las zonas de la cubierta con viendo actuando paralelo a la cumbrera.
@@ -1104,6 +1177,8 @@ class PresionesComponentes(Geometria):
             Los polígonos recortados por zona. Sin recortar ni indexar por zona si el Reglamento no da lineamientos
             para los componentes de cubierta.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return self._coords_cuatro_aguas_componentes()
         dict_poligonos = aplicar_func_recursivamente(
             self._seleccionar_cubierta(), crear_poligono
         )
@@ -1116,6 +1191,60 @@ class PresionesComponentes(Geometria):
                 "faldon der": ((-1, 0, 0), (self.ancho, 0, 0)),
             },
         )
+
+    def _coords_cuatro_aguas_componentes(self):
+        """Zonas de cuatro aguas, con los mismos enums que las filas de C&R."""
+        caras = cuatro_aguas.faldones(self.ancho, -self.longitud)
+        if self._referencia_cubierta is None:
+            return tuple(
+                crear_poligono(
+                    cuatro_aguas.elevar(
+                        c,
+                        self.ancho,
+                        -self.longitud,
+                        self.altura_alero,
+                        self.altura_cumbrera,
+                    )
+                )
+                for c in caras
+            )
+        if self._referencia_cubierta == "Tabla C 5.3-2":
+            d = tuple(min(v, self.ancho / 2) for v in self._distancias_zonas_cubierta)
+            rectangulos = _rectangulos_tabla_c_5_3_2(self.ancho, -self.longitud, *d)
+            zonas = defaultdict(list)
+            for zona, rangos in rectangulos.items():
+                for (xi, xf), (ti, tf) in rangos:
+                    if xf <= xi or tf <= ti:
+                        continue
+                    for cara in caras:
+                        clip = cuatro_aguas.franja(
+                            cuatro_aguas.franja(cara, 0, xi, xf), 1, ti, tf
+                        )
+                        if clip:
+                            zonas[zona].append(clip)
+        elif self._referencia_cubierta == "Figura 5.4-1":
+            raise ErrorLineamientos(
+                "Geometría de C&R de cuatro aguas con h > 20 m aún no implementada."
+            )
+        else:
+            zonas = cuatro_aguas.zonas_componentes(
+                self.ancho, -self.longitud, self._distancia_a
+            )
+        return {
+            zona: [
+                crear_poligono(
+                    cuatro_aguas.elevar(
+                        c,
+                        self.ancho,
+                        -self.longitud,
+                        self.altura_alero,
+                        self.altura_cumbrera,
+                    )
+                )
+                for c in clips
+            ]
+            for zona, clips in zonas.items()
+        }
 
     # TODO - CORREGIR (No me gusta como quedó este método.)
     def cubierta(self):
@@ -1256,7 +1385,7 @@ class PresionesComponentes(Geometria):
             Las coordenadas de una pared de frente.
         """
         altura_final = self.altura_alero
-        if self.tipo_cubierta == TipoCubierta.PLANA:
+        if self.tipo_cubierta in (TipoCubierta.PLANA, TipoCubierta.CUATRO_AGUAS):
             punto_interseccion_distancia_a_con_cubierta_inicial = (
                 punto_interseccion_distancia_a_con_cubierta_final
             ) = self.altura_alero

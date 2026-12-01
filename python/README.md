@@ -165,3 +165,46 @@ Zonda es software libre: podés redistribuirlo y/o modificarlo bajo los término
 Se distribuye con la esperanza de que sea útil, pero **SIN NINGUNA GARANTÍA**; ni siquiera la garantía implícita de **COMERCIALIZACIÓN** o **APTITUD PARA UN PROPÓSITO PARTICULAR**. Consultá la Licencia Pública General de GNU para más detalles.
 
 Copyright (c) 2018-2026 Eduardo Di Loreto <efdiloreto@gmail.com>, Natalia Alvarado <mnaa85@gmail.com>
+
+
+### Cubierta a cuatro aguas
+
+El módulo de edificios y `calcular_edificio` aceptan `CUATRO_AGUAS`: planta
+rectangular o cuadrada, alero horizontal e igual pendiente en los cuatro
+faldones, con `0 < ancho <= longitud` y cumbrera centrada sobre el eje longitudinal.
+En planta cuadrada la cumbrera se reduce a un vértice. No se acepta esta opción
+como cubierta aislada, ni con voladizos o parapetos.
+
+- Geometría real de cuatro faldones, paredes sin mojinetes, área desarrollada y
+  volumen de cubierta integrados; no se usa el volumen de una cubierta a dos aguas.
+- SPRFV: dirección global respecto de la cumbrera, Figura 2.4-1. Viento
+  paralelo: bandas horizontales sobre los cuatro faldones para cualquier pendiente.
+  Viento normal: bandas para pendiente < 10°; desde 10°, los dos campos de
+  barlovento/sotavento se recortan por la proyección de la cumbrera sobre todos
+  los faldones, incluidos los triangulares. No se aplica la reducción opcional
+  de -1,3 por área. Cada campo exterior se combina con ambos signos de presión
+  interna; no se mezclan máximos de casos diferentes.
+- C&R: Figura 5.3-2A hasta 7°; Tablas C 5.3-6/7/8, Figuras 5.3-2E/F/G, de
+  7° a 45°, incluida interpolación por zona y área efectiva entre 27° y 45°
+  según Nota 6 de 5.3-2G. La zona 3 sigue el alero, la 2 las limatesas y
+  cumbrera y la 1 es interior; los anchos se miden en proyección horizontal.
+  C&R con h > 20 m o pendiente > 45° queda explícitamente sin implementar.
+- En la respuesta MCP, `zonas.sprfv.cubierta[direccion][indice]` contiene
+  los polígonos de la fila de cubierta de esa dirección, conservando su orden
+  en `resultados_sprfv` (filtrar primero zona CUBIERTA y dirección). Los índices
+  JSON son strings; una fila puede actuar sobre varios polígonos, siempre
+  recortados en las superficies reales.
+  Las zonas C&R conservan las claves UNO/UNO_PRIMA/DOS/TRES.
+
+El criterio, sus comprobaciones numéricas y las diferencias respecto de la
+propuesta inicial se explican en [Revisión del SPRFV](docs/cuatro-aguas-sprfv.md).
+Se calculan campos de presión; la aplicación al modelo debe completar los casos
+globales/torsionales de la Figura 2.4-8 y el control mínimo del Art. 2.1.5.
+En planta cuadrada se conservan los ejes nominales ancho/longitud y se evalúan
+ambas direcciones; no se descarta una por una supuesta equivalencia geométrica.
+
+Fuente: [CIRSOC 102-2025, INTI](https://icomunicacion.inti.gob.ar/2025/cirsoc/Reglamento-CIRSOC-102-25.pdf),
+Figura 2.4-1 (pp. 86–87), Tablas C 5.3-6/7/8 (p. 144) y Figuras 5.3-2E/F/G
+(pp. 172–174). La implementación requiere revisión técnica antes de usarla en
+una emisión. No incorpora CIRSOC 102-2005 ni admite pendientes distintas,
+plantas irregulares o cubiertas sobre edificios por asimilación a aisladas.

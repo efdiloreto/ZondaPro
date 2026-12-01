@@ -331,7 +331,7 @@ class ParedesSprfvMetodoDireccional(PresionesEdificioBase):
         Returns:
             Una presión de velocidad por cada altura considerada.
         """
-        if (
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS or (
             direccion == DireccionVientoMetodoDireccionalSprfv.NORMAL
             and self.tipo_cubierta != TipoCubierta.UN_AGUA
         ):
