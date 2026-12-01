@@ -19,6 +19,7 @@ import math
 from functools import cached_property
 
 from zonda.enums import TipoCubierta
+from zonda.excepciones import ErrorLineamientos
 
 
 class Cubierta:
@@ -50,6 +51,16 @@ class Cubierta:
             bloqueo: El porcentaje de bloqueo del flujo de viento bajo la cubierta. Se utiliza en el caso de
                 cubiertas aisladas.
         """
+        if tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            if not (0 < ancho <= longitud and altura_cumbrera > altura_alero):
+                raise ErrorLineamientos(
+                    "Cuatro aguas requiere 0 < ancho ≤ longitud y cumbrera sobre alero; "
+                    "la cumbrera se orienta según la longitud, con igual pendiente en los cuatro faldones."
+                )
+            if alero or parapeto:
+                raise ErrorLineamientos(
+                    "Cuatro aguas: los voladizos y parapetos aún no están implementados."
+                )
         self.ancho = ancho
         self.longitud = longitud
         self.altura_alero = altura_alero
@@ -82,7 +93,7 @@ class Cubierta:
             El ángulo de cubierta.
         """
         pendiente = (self.altura_cumbrera - self.altura_alero) / self.ancho
-        if self.tipo_cubierta == TipoCubierta.DOS_AGUAS:
+        if self.tipo_cubierta in (TipoCubierta.DOS_AGUAS, TipoCubierta.CUATRO_AGUAS):
             pendiente *= 2
         angulo = math.atan(pendiente)
         return math.degrees(angulo)
@@ -98,7 +109,7 @@ class Cubierta:
             return self.ancho * self.longitud
 
         altura = self.altura_cumbrera - self.altura_alero
-        if self.tipo_cubierta == TipoCubierta.DOS_AGUAS:
+        if self.tipo_cubierta in (TipoCubierta.DOS_AGUAS, TipoCubierta.CUATRO_AGUAS):
             perimetro_frontal = 2 * math.hypot(altura, self.ancho / 2)
         else:
             perimetro_frontal = math.hypot(altura, self.ancho)
@@ -122,4 +133,6 @@ class Cubierta:
         Returns:
             El area de mojinete.
         """
+        if self.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+            return 0.0
         return self.ancho * (self.altura_cumbrera - self.altura_alero) / 2

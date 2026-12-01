@@ -50,7 +50,8 @@ FILTRO = f"Proyecto Zonda (*{EXTENSION})"
 # 4: agrega el bloque "componentes" al panel de la cubierta aislada.
 # 5: agrega el área efectiva de viento del parapeto al bloque "componentes"
 # del panel de entrada del edificio.
-VERSION_FORMATO = 5
+# 6: agrega CUATRO_AGUAS a TipoCubierta en el módulo de edificios.
+VERSION_FORMATO = 6
 
 _CLAVE_ENUM = "__enum__"
 
@@ -139,7 +140,7 @@ def abrir(ruta: str | Path) -> tuple[enums.Estructura, dict[str, Any]]:
         raise ErrorArchivo("El archivo no es un proyecto de Zonda.")
 
     version = contenido.get("version_formato")
-    if version != VERSION_FORMATO:
+    if version not in (5, VERSION_FORMATO):
         raise ErrorArchivo(
             f"El archivo es de un formato distinto (versión {version}). Esta versión"
             f" del programa lee el formato {VERSION_FORMATO}."

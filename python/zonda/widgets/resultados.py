@@ -358,7 +358,11 @@ class WidgetResultadosEdificioSprfvMetodoDireccional(QtWidgets.QWidget):
                     else:
                         bool_visualizar = True
                 else:
-                    bool_visualizar = bool_direccion
+                    bool_visualizar = (
+                        bool_direccion
+                        or self.grafico.escena.director.tipo_cubierta
+                        == TipoCubierta.CUATRO_AGUAS
+                    )
                 widget.setEnabled(bool_visualizar)
                 # El label del combobox, que se agrega justo antes que él.
                 utils_qt.widget_de_indice(
