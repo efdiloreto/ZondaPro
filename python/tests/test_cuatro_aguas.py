@@ -124,7 +124,7 @@ def test_mcp_cubre_cubierta_y_casos_sin_solapes(angulo, longitud):
                 for f, grupo in zip(filas, grupos.values(), strict=True)
                 if (
                     (f.get("caso") or "NEGATIVA") == caso
-                    if angulo < 10
+                    if f.get("posicion") is None
                     else f.get("caso") in (None, caso)
                 )
                 for c in grupo
@@ -199,7 +199,7 @@ def test_escena_asigna_presiones_a_todos_los_faldones(qapp, angulo):
                 filas, presiones.director.obtener_cubierta().values(), strict=True
             ):
                 caso_fila = fila.caso
-                if angulo < 10 and caso_fila is None:
+                if fila.posicion is None and caso_fila is None:
                     caso_fila = TipoPresionCubiertaBarloventoSprfv.NEGATIVA
                 activo = caso_fila is None or caso_fila == caso
                 for actor in actores:
@@ -226,23 +226,23 @@ def test_reporte_pdf_y_proyecto(qapp, tmp_path):
     assert estado["tipo_cubierta"] == TipoCubierta.CUATRO_AGUAS
 
 
-def test_presion_neta_y_hip_longitudinal_usan_dimension_del_viento():
+def test_presion_neta_y_bandas_longitudinales_incluyen_extremos():
     r = respuesta(15)
-    f = next(
+    filas = [
         f
         for f in r["resultados_sprfv"]
-        if f["zona"] == "CUBIERTA"
-        and f["direccion"] == "PARALELO"
-        and f.get("posicion") == "BARLOVENTO"
-        and f.get("caso") == "NEGATIVA"
-    )
-    h = 6 + 5 * math.tan(math.radians(15))
-    # Figura 2.4-1 a 15°: Cp=-0.5 en h/L=0.25 y -0.7 en h/L=0.5.
-    esperado = -0.5 + (-0.7 + 0.5) * max(0, h / 30 - 0.25) / 0.25
-    assert f["cp"] == pytest.approx(esperado)
-    assert f["pos"] == pytest.approx(
-        f["q"]["valor"] * (f["factor_rafaga"] * f["cp"] - f["gcpi"])
-    )
+        if f["zona"] == "CUBIERTA" and f["direccion"] == "PARALELO"
+    ]
+    assert all(f.get("posicion") is None for f in filas)
+    negativas = [f for f in filas if f.get("caso") is None]
+    assert [f["cp"] for f in negativas] == pytest.approx([-0.9, -0.9, -0.5, -0.3])
+    for f in filas:
+        assert f["pos"] == pytest.approx(
+            f["q"]["valor"] * (f["factor_rafaga"] * f["cp"] - f["gcpi"])
+        )
+        assert f["neg"] == pytest.approx(
+            f["q"]["valor"] * (f["factor_rafaga"] * f["cp"] + f["gcpi"])
+        )
 
 
 @pytest.mark.parametrize("altura,angulo", [(21, 36), (8, 46)])
@@ -268,3 +268,137 @@ def test_proyecto_anterior_se_sigue_abriendo(tmp_path):
     datos["version_formato"] = 5
     archivo.write_text(json.dumps(datos), encoding="utf-8")
     assert proyecto.abrir(archivo)[1]["tipo_cubierta"] == TipoCubierta.DOS_AGUAS
+
+
+@pytest.mark.parametrize("angulo", [10, 15, 30, 45])
+def test_campo_normal_divide_ambos_triangulos(angulo):
+    r = respuesta(angulo)
+    filas = [
+        f
+        for f in r["resultados_sprfv"]
+        if f["zona"] == "CUBIERTA" and f["direccion"] == "NORMAL"
+    ]
+    grupos = r["zonas"]["sprfv"]["cubierta"]["NORMAL"]
+    assert len(filas) == 3
+    for fila, poligonos in zip(filas, grupos.values(), strict=True):
+        assert fila.get("rango") is None
+        # Un trapecio completo y dos mitades triangulares, sin huecos.
+        assert len(poligonos) == 3
+        if fila["posicion"] == "BARLOVENTO":
+            assert all(p[0] >= 10 - 1e-8 for c in poligonos for p in c)
+        else:
+            assert all(p[0] <= 10 + 1e-8 for c in poligonos for p in c)
+        triangulos = [c for c in poligonos if len(c) == 3]
+        assert len(triangulos) == 2
+        assert all(mallas.area(c) > 0 for c in triangulos)
+
+
+@pytest.mark.parametrize(
+    "altura,esperados", [(30, [-1.3, -0.7]), (10, [-0.9, -0.9, -0.5, -0.3])]
+)
+def test_paralelo_no_reduce_area_y_usa_longitud_global(altura, esperados):
+    from zonda.cirsoc.cp.edificio import CubiertaSprfvMetodoDireccional
+    from zonda.enums import DireccionVientoMetodoDireccionalSprfv as Direccion
+
+    cp = CubiertaSprfvMetodoDireccional(10, 30, altura, 30, TipoCubierta.CUATRO_AGUAS)
+    negativas = [
+        f for f in cp.entradas if f.direccion == Direccion.PARALELO and f.caso is None
+    ]
+    assert [f.valor for f in negativas] == pytest.approx(esperados)
+    assert all(f.posicion is None for f in negativas)
+
+
+def test_normal_10_grados_no_reduce_el_coeficiente_menos_uno_tres():
+    from zonda.cirsoc.cp.edificio import CubiertaSprfvMetodoDireccional
+    from zonda.enums import DireccionVientoMetodoDireccionalSprfv as Direccion
+    from zonda.enums import PosicionCubiertaAleroSprfv as Posicion
+    from zonda.enums import TipoPresionCubiertaBarloventoSprfv as Caso
+
+    cp = CubiertaSprfvMetodoDireccional(20, 30, 20, 10, TipoCubierta.CUATRO_AGUAS)
+    fila = next(
+        f
+        for f in cp.entradas
+        if f.direccion == Direccion.NORMAL
+        and f.posicion == Posicion.BARLOVENTO
+        and f.caso == Caso.NEGATIVA
+    )
+    assert fila.valor == pytest.approx(-1.3)
+
+
+def test_tabla_normal_30_grados_relacion_mitad():
+    from zonda.cirsoc.cp.edificio import CubiertaSprfvMetodoDireccional
+    from zonda.enums import DireccionVientoMetodoDireccionalSprfv as Direccion
+    from zonda.enums import PosicionCubiertaAleroSprfv as Posicion
+    from zonda.enums import TipoPresionCubiertaBarloventoSprfv as Caso
+
+    cp = CubiertaSprfvMetodoDireccional(20, 40, 10, 30, TipoCubierta.CUATRO_AGUAS)
+    filas = [f for f in cp.entradas if f.direccion == Direccion.NORMAL]
+    valores = {(f.posicion, f.caso): f.valor for f in filas}
+    assert valores[(Posicion.BARLOVENTO, Caso.NEGATIVA)] == pytest.approx(-0.2)
+    assert valores[(Posicion.BARLOVENTO, Caso.POSITIVA)] == pytest.approx(0.2)
+    assert valores[(Posicion.SOTAVENTO, None)] == pytest.approx(-0.6)
+
+
+def test_resultante_normal_conserva_superficie_y_presion_por_caso():
+    r = respuesta(30, longitud=40)
+    filas = [
+        f
+        for f in r["resultados_sprfv"]
+        if f["zona"] == "CUBIERTA" and f["direccion"] == "NORMAL"
+    ]
+    grupos = r["zonas"]["sprfv"]["cubierta"]["NORMAL"]
+    for caso in ("NEGATIVA", "POSITIVA"):
+        for signo in ("pos", "neg"):
+            fuerza = np.zeros(3)
+            for f, caras in zip(filas, grupos.values(), strict=True):
+                if f.get("caso") not in (None, caso):
+                    continue
+                for cara in caras:
+                    fuerza -= f[signo] * mallas.area(cara) * mallas.normal(cara)
+            pw = next(f[signo] for f in filas if f.get("caso") == caso)
+            ps = next(f[signo] for f in filas if f.get("posicion") == "SOTAVENTO")
+            # Integral independiente en planta: 400 m² por semiplanta,
+            # 300 m² de proyección horizontal por trapecio longitudinal.
+            assert fuerza[1] == pytest.approx(-(pw + ps) * 400)
+            assert fuerza[0] == pytest.approx(
+                (ps - pw) * math.tan(math.radians(30)) * 300
+            )
+            assert fuerza[2] == pytest.approx(0, abs=1e-8)
+
+
+@pytest.mark.parametrize("angulo", [5, 15, 36])
+@pytest.mark.parametrize("longitud", [20, 30])
+def test_cada_punto_de_planta_pertenece_a_un_solo_poligono(angulo, longitud):
+    r = respuesta(angulo, longitud=longitud)
+
+    def contiene(cara, x, t):
+        vertices = [(p[0], -p[2]) for p in cara]
+        productos = [
+            (q[0] - p[0]) * (t - p[1]) - (q[1] - p[1]) * (x - p[0])
+            for p, q in zip(vertices, vertices[1:] + vertices[:1])
+        ]
+        return all(v >= -1e-9 for v in productos)
+
+    for direccion in ("NORMAL", "PARALELO"):
+        filas = [
+            f
+            for f in r["resultados_sprfv"]
+            if f["zona"] == "CUBIERTA" and f["direccion"] == direccion
+        ]
+        grupos = r["zonas"]["sprfv"]["cubierta"][direccion]
+        for caso in ("NEGATIVA", "POSITIVA"):
+            caras = [
+                c
+                for f, grupo in zip(filas, grupos.values(), strict=True)
+                if (
+                    (f.get("caso") or "NEGATIVA") == caso
+                    if f.get("posicion") is None
+                    else f.get("caso") in (None, caso)
+                )
+                for c in grupo
+            ]
+            # Coordenadas interiores no coincidentes con cumbreras, bordes ni bandas.
+            for i in range(17):
+                for j in range(23):
+                    x, t = 20 * (i + 0.371) / 17, longitud * (j + 0.619) / 23
+                    assert sum(contiene(c, x, t) for c in caras) == 1

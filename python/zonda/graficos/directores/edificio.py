@@ -876,26 +876,21 @@ class PresionesSprfvMetodoDireccional(Geometria):
         """Un grupo de polígonos por fila, recortados sobre los faldones reales."""
         caras = cuatro_aguas.faldones(self.ancho, -self.longitud)
         paralelo = direccion == DireccionVientoMetodoDireccionalSprfv.PARALELO
-        barlovento, sotavento = (0, 2) if paralelo else (1, 3)
         salida = []
         for fila in self.filas_cuatro_aguas:
             if fila.direccion != direccion:
                 continue
-            if fila.posicion is not None:
-                indices = [
-                    barlovento
-                    if fila.posicion == PosicionCubiertaAleroSprfv.BARLOVENTO
-                    else sotavento
-                ]
-            else:
-                indices = (
-                    list(range(4))
-                    if self.normal_como_paralelo
-                    else ([1, 3] if paralelo else [0, 2])
-                )
             poligonos = []
-            for i in indices:
-                cara = caras[i]
+            for cara in caras:
+                if fila.posicion is not None:
+                    # La extensión de la cumbrera divide los campos de presión,
+                    # no las caras físicas: un triángulo participa en ambos.
+                    inicio, fin = (
+                        (self.ancho / 2, self.ancho)
+                        if fila.posicion == PosicionCubiertaAleroSprfv.BARLOVENTO
+                        else (0, self.ancho / 2)
+                    )
+                    cara = cuatro_aguas.franja(cara, 0, inicio, fin)
                 if fila.rango is not None:
                     inicio, fin = fila.rango
                     if not paralelo:

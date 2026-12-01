@@ -714,24 +714,26 @@ class CubiertaSprfvMetodoDireccional:
         return tuple(entradas)
 
     def _entradas_cuatro_aguas(self) -> tuple[EntradaCp, ...]:
-        """Figura 2.4-1: zonas horizontales sobre la cubierta a cuatro aguas.
+        """Figura 2.4-1: la dirección se refiere a la cumbrera del edificio.
 
-        Con pendiente menor que 10° las bandas cubren todos los faldones.
-        Para pendientes mayores, los faldones a barlovento y sotavento usan
-        los coeficientes normales y los laterales las bandas paralelas.
+        Paralelo: bandas en toda la cubierta, incluidos los extremos triangulares.
+        Normal con θ < 10°: bandas en toda la cubierta. Desde 10°: campo de
+        barlovento/sotavento partido por la proyección de la cumbrera, también
+        sobre los faldones triangulares. No se aplica la reducción opcional de
+        -1,3 por área; no se traslada a cuatro aguas el área de dos aguas.
         """
         entradas = []
         for direccion, largo, ancho in (
             (DireccionVientoMetodoDireccionalSprfv.PARALELO, self.longitud, self.ancho),
             (DireccionVientoMetodoDireccionalSprfv.NORMAL, self.ancho, self.longitud),
         ):
-            if not self.normal_como_paralelo:
-                # Para el viento longitudinal el faldón triangular también
-                # recibe viento normal a su alero: usar L en el sentido del viento.
-                auxiliar = CubiertaSprfvMetodoDireccional(
-                    largo, ancho, self.altura_media, self.angulo, TipoCubierta.DOS_AGUAS
-                )
-                for caso, cp in auxiliar._cp_cubierta_barlovento().items():
+            if (
+                direccion == DireccionVientoMetodoDireccionalSprfv.NORMAL
+                and not self.normal_como_paralelo
+            ):
+                for caso, cp in self._cp_cubierta_barlovento(
+                    reducir_por_area=False
+                ).items():
                     entradas.append(
                         self._entrada(
                             cp,
@@ -742,27 +744,24 @@ class CubiertaSprfvMetodoDireccional:
                     )
                 entradas.append(
                     self._entrada(
-                        auxiliar._cp_cubierta_sotavento(),
+                        self._cp_cubierta_sotavento(),
                         direccion=direccion,
                         posicion=PosicionCubiertaAleroSprfv.SOTAVENTO,
                     )
                 )
+                continue
             zonas = self._zonas_cubierta(largo)
-            cps = self._cp_cubierta_angulo_menor_diez(largo, ancho, len(zonas))
+            cps = self._cp_cubierta_angulo_menor_diez(
+                largo, ancho, len(zonas), reducir_por_area=False
+            )
             for rango, cp in zip(zonas, cps, strict=True):
-                for caso, valor in (
-                    (TipoPresionCubiertaBarloventoSprfv.NEGATIVA, cp),
+                for caso_banda, valor in (
+                    (None, cp),
                     (TipoPresionCubiertaBarloventoSprfv.POSITIVA, -0.18),
                 ):
                     entradas.append(
                         self._entrada(
-                            valor,
-                            direccion=direccion,
-                            rango=rango,
-                            caso=None
-                            if self.normal_como_paralelo
-                            and caso == TipoPresionCubiertaBarloventoSprfv.NEGATIVA
-                            else caso,
+                            valor, direccion=direccion, rango=rango, caso=caso_banda
                         )
                     )
         return tuple(entradas)
@@ -880,7 +879,12 @@ class CubiertaSprfvMetodoDireccional:
         return "Figura 2.4-1 (cont.)"
 
     def _cp_cubierta_angulo_menor_diez(
-        self, dimension_paralela: float, dimension_normal: float, numero_de_zonas: int
+        self,
+        dimension_paralela: float,
+        dimension_normal: float,
+        numero_de_zonas: int,
+        *,
+        reducir_por_area: bool = True,
     ) -> np.ndarray:
         """Calcula los coeficientes de presion cuando el viento actua normal a
         la cumbrera o cuando el viento actua normal a la cumbrera y la cubierta
@@ -890,6 +894,8 @@ class CubiertaSprfvMetodoDireccional:
             dimension_paralela: La longitud de la dimension paralela a la dirección del viento.
             dimension_normal: La longitud de la dimension normal a la dirección del viento.
             numero_de_zonas: El numero de zonas de aplicación del viento.
+            reducir_por_area: Aplicar la reducción opcional de -1,3 de la
+                Figura 2.4-1. En cuatro aguas se conserva el valor sin reducir.
 
         Returns:
             Los valores de cp para cubierta con viento paralelo a la cumbrera o con viento normal a la cumbrera y
@@ -905,7 +911,9 @@ class CubiertaSprfvMetodoDireccional:
             dimension_paralela,
             dimension_normal,
         )
-        reduccion = np.interp(area, (10, 25, 100), (1.0, 0.9, 0.8))
+        reduccion = (
+            np.interp(area, (10, 25, 100), (1.0, 0.9, 0.8)) if reducir_por_area else 1.0
+        )
         relaciones_altura_longitud = (0.5, 1.0)
         cp = ((-0.9, -1.3 * reduccion), (-0.9, -0.7), (-0.5, -0.7), (-0.3, -0.7))
         cp_iter = (
@@ -921,8 +929,14 @@ class CubiertaSprfvMetodoDireccional:
 
     def _cp_cubierta_barlovento(
         self,
+        *,
+        reducir_por_area: bool = True,
     ) -> dict[TipoPresionCubiertaBarloventoSprfv, float]:
         """Calcula por interpolación los coeficientes de presión para la cubierta a barlovento.
+
+        Args:
+            reducir_por_area: Aplicar la reducción opcional de -1,3. False
+                conserva el coeficiente íntegro sin asumir un área de aplicación.
 
         Returns:
             Los coeficientes de presión para cubierta a barlovento.
@@ -935,7 +949,9 @@ class CubiertaSprfvMetodoDireccional:
                 "No se pueden calcular los valores, el ángulo de cubierta debe ser ≥ 10° para usar este método."
             )
         area = self._area_cp_cubierta(self.altura_media, self.longitud, self.ancho)
-        reduccion = np.interp(area, (10, 25, 100), (1, 0.9, 0.8))
+        reduccion = (
+            np.interp(area, (10, 25, 100), (1, 0.9, 0.8)) if reducir_por_area else 1.0
+        )
         relaciones_altura_longitud = (0.25, 0.5, 1)
         angulos = (10, 15, 20, 25, 30, 35, 45, 60, 80)
         valores_cp_presion_negativa = (

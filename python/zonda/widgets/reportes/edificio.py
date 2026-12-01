@@ -417,17 +417,7 @@ def _bloques_direccion(
     ):
         bloques.append(
             Grupo(
-                _titulo_superficie(
-                    "Faldones laterales"
-                    if edificio.tipo_cubierta == TipoCubierta.CUATRO_AGUAS
-                    and clave[0] is None
-                    and any(
-                        f.posicion is not None
-                        for f in filas_direccion.filtrar(zona=ZonaEdificio.CUBIERTA)
-                    )
-                    else "Cubierta",
-                    clave,
-                ),
+                _titulo_superficie("Cubierta", clave),
                 [tablas.tabla_presiones(filas, unidades)],
                 referencia=filas[0].referencia,
             )
@@ -467,6 +457,20 @@ def _bloques_sprfv(edificio: Edificio, unidades: dict[str, Unidad]) -> list[Bloq
             ]
         )
     ]
+
+    if edificio.tipo_cubierta == TipoCubierta.CUATRO_AGUAS:
+        bloques.append(
+            Nota(
+                "La dirección se refiere a la cumbrera global. Con viento paralelo se "
+                "aplican bandas a toda la cubierta. Con viento normal y pendiente ≥ 10°, "
+                "la proyección de la cumbrera divide los campos de barlovento y sotavento, "
+                "incluidos los faldones triangulares. No se aplica la reducción opcional "
+                "por área de Cp = -1,3. Cada caso exterior se combina con ambos signos "
+                "de presión interna. Las presiones no incluyen el armado de los casos "
+                "globales y torsionales de la Figura 2.4-8.",
+                "Cuatro aguas - Figura 2.4-1",
+            )
+        )
 
     parapeto = edificio.resultados_sprfv.filtrar(zona=ZonaEdificio.PARAPETO)
     if parapeto:

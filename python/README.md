@@ -177,12 +177,13 @@ como cubierta aislada, ni con voladizos o parapetos.
 
 - Geometría real de cuatro faldones, paredes sin mojinetes, área desarrollada y
   volumen de cubierta integrados; no se usa el volumen de una cubierta a dos aguas.
-- SPRFV: Figura 2.4-1, bandas medidas horizontalmente desde barlovento. Para
-  pendiente menor que 10° abarcan todos los faldones; desde 10°, los faldones
-  de barlovento/sotavento usan la tabla normal con L en el sentido del viento
-  y los laterales la tabla paralela. Se conservan ambos casos de Cp y ambos
-  signos de presión interna. Las direcciones inversas son simétricas para esta
-  geometría uniforme y deben reinterpretarse respecto de los ejes del proyecto.
+- SPRFV: dirección global respecto de la cumbrera, Figura 2.4-1. Viento
+  paralelo: bandas horizontales sobre los cuatro faldones para cualquier pendiente.
+  Viento normal: bandas para pendiente < 10°; desde 10°, los dos campos de
+  barlovento/sotavento se recortan por la proyección de la cumbrera sobre todos
+  los faldones, incluidos los triangulares. No se aplica la reducción opcional
+  de -1,3 por área. Cada campo exterior se combina con ambos signos de presión
+  interna; no se mezclan máximos de casos diferentes.
 - C&R: Figura 5.3-2A hasta 7°; Tablas C 5.3-6/7/8, Figuras 5.3-2E/F/G, de
   7° a 45°, incluida interpolación por zona y área efectiva entre 27° y 45°
   según Nota 6 de 5.3-2G. La zona 3 sigue el alero, la 2 las limatesas y
@@ -191,14 +192,16 @@ como cubierta aislada, ni con voladizos o parapetos.
 - En la respuesta MCP, `zonas.sprfv.cubierta[direccion][indice]` contiene
   los polígonos de la fila de cubierta de esa dirección, conservando su orden
   en `resultados_sprfv` (filtrar primero zona CUBIERTA y dirección). Los índices
-  JSON son strings; una fila puede actuar sobre varios polígonos o no tener
-  superficie cuando una banda queda fuera de los faldones laterales.
+  JSON son strings; una fila puede actuar sobre varios polígonos, siempre
+  recortados en las superficies reales.
   Las zonas C&R conservan las claves UNO/UNO_PRIMA/DOS/TRES.
 
-El reparto SPRFV por faldón es el criterio propuesto de esta contribución:
-requiere confirmar técnicamente su interpretación para los faldones oblicuos,
-los casos simultáneos y el área de reducción de Cp antes de habilitar su uso
-en emisiones. Las pruebas de regresión y de cobertura no resuelven esa revisión.
+El criterio, sus comprobaciones numéricas y las diferencias respecto de la
+propuesta inicial se explican en [Revisión del SPRFV](docs/cuatro-aguas-sprfv.md).
+Se calculan campos de presión; la aplicación al modelo debe completar los casos
+globales/torsionales de la Figura 2.4-8 y el control mínimo del Art. 2.1.5.
+En planta cuadrada se conservan los ejes nominales ancho/longitud y se evalúan
+ambas direcciones; no se descarta una por una supuesta equivalencia geométrica.
 
 Fuente: [CIRSOC 102-2025, INTI](https://icomunicacion.inti.gob.ar/2025/cirsoc/Reglamento-CIRSOC-102-25.pdf),
 Figura 2.4-1 (pp. 86–87), Tablas C 5.3-6/7/8 (p. 144) y Figuras 5.3-2E/F/G

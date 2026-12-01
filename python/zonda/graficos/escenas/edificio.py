@@ -349,7 +349,7 @@ class PresionesSprfvMetodoDireccional(PresionesMixin):
             grupos = cast(dict, self.director.actores_cubierta)[self._direccion_actual]
             for fila, actores in zip(filas_hip, grupos.values(), strict=True):
                 caso = fila.caso
-                if self.director.normal_como_paralelo and caso is None:
+                if fila.posicion is None and caso is None:
                     caso = TipoPresionCubiertaBarloventoSprfv.NEGATIVA
                 if caso is not None and caso != self._tipo_presion_cubierta_barlovento:
                     continue
@@ -460,7 +460,10 @@ class PresionesSprfvMetodoDireccional(PresionesMixin):
         """Actualiza el título de la escena."""
         texto = f"Viento {self._direccion_actual.value.capitalize()} a la Cumbrera"
         texto += f" ({self._textos_presion_interna[self._gcpi_actual]}GCpi)"
-        if self._direccion_actual == DireccionVientoMetodoDireccionalSprfv.NORMAL:
+        if (
+            self._direccion_actual == DireccionVientoMetodoDireccionalSprfv.NORMAL
+            or self.director.tipo_cubierta == TipoCubierta.CUATRO_AGUAS
+        ):
             posicion_cubierta_un_agua = getattr(
                 self, "_posicion_cubierta_un_agua_actual", None
             )
