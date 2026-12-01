@@ -16,7 +16,7 @@ Software libre de escritorio para el cálculo de cargas y presiones de viento en
   - Coeficientes de presión externa ($C_p$) e interna ($GC_{pi}$).
   - Cargas en el Sistema Principal Resistente a la Fuerza del Viento (SPRFV) y en Componentes y Revestimientos (C&R).
 - **Tipologías estructurales:**
-  - **Edificios:** cerrados y parcialmente cerrados, cubiertas planas, a un agua y a dos aguas, con o sin parapetos.
+  - **Edificios:** cerrados y parcialmente cerrados, cubiertas planas, a un agua y a dos aguas, con o sin parapetos; a cuatro aguas de pendiente uniforme, sin voladizos ni parapetos.
   - **Carteles y muros:** sobre terreno o elevados, con soporte estructural.
   - **Cubiertas aisladas:** a un agua, dos aguas y abovedadas, abiertas o con obstrucciones.
 - **Visualización 3D interactiva (Qt Quick 3D):**

@@ -417,7 +417,17 @@ def _bloques_direccion(
     ):
         bloques.append(
             Grupo(
-                _titulo_superficie("Cubierta", clave),
+                _titulo_superficie(
+                    "Faldones laterales"
+                    if edificio.tipo_cubierta == TipoCubierta.CUATRO_AGUAS
+                    and clave[0] is None
+                    and any(
+                        f.posicion is not None
+                        for f in filas_direccion.filtrar(zona=ZonaEdificio.CUBIERTA)
+                    )
+                    else "Cubierta",
+                    clave,
+                ),
                 [tablas.tabla_presiones(filas, unidades)],
                 referencia=filas[0].referencia,
             )

@@ -165,3 +165,43 @@ Zonda es software libre: podés redistribuirlo y/o modificarlo bajo los término
 Se distribuye con la esperanza de que sea útil, pero **SIN NINGUNA GARANTÍA**; ni siquiera la garantía implícita de **COMERCIALIZACIÓN** o **APTITUD PARA UN PROPÓSITO PARTICULAR**. Consultá la Licencia Pública General de GNU para más detalles.
 
 Copyright (c) 2018-2026 Eduardo Di Loreto <efdiloreto@gmail.com>, Natalia Alvarado <mnaa85@gmail.com>
+
+
+### Cubierta a cuatro aguas
+
+El módulo de edificios y `calcular_edificio` aceptan `CUATRO_AGUAS`: planta
+rectangular o cuadrada, alero horizontal e igual pendiente en los cuatro
+faldones, con `0 < ancho <= longitud` y cumbrera centrada sobre el eje longitudinal.
+En planta cuadrada la cumbrera se reduce a un vértice. No se acepta esta opción
+como cubierta aislada, ni con voladizos o parapetos.
+
+- Geometría real de cuatro faldones, paredes sin mojinetes, área desarrollada y
+  volumen de cubierta integrados; no se usa el volumen de una cubierta a dos aguas.
+- SPRFV: Figura 2.4-1, bandas medidas horizontalmente desde barlovento. Para
+  pendiente menor que 10° abarcan todos los faldones; desde 10°, los faldones
+  de barlovento/sotavento usan la tabla normal con L en el sentido del viento
+  y los laterales la tabla paralela. Se conservan ambos casos de Cp y ambos
+  signos de presión interna. Las direcciones inversas son simétricas para esta
+  geometría uniforme y deben reinterpretarse respecto de los ejes del proyecto.
+- C&R: Figura 5.3-2A hasta 7°; Tablas C 5.3-6/7/8, Figuras 5.3-2E/F/G, de
+  7° a 45°, incluida interpolación por zona y área efectiva entre 27° y 45°
+  según Nota 6 de 5.3-2G. La zona 3 sigue el alero, la 2 las limatesas y
+  cumbrera y la 1 es interior; los anchos se miden en proyección horizontal.
+  C&R con h > 20 m o pendiente > 45° queda explícitamente sin implementar.
+- En la respuesta MCP, `zonas.sprfv.cubierta[direccion][indice]` contiene
+  los polígonos de la fila de cubierta de esa dirección, conservando su orden
+  en `resultados_sprfv` (filtrar primero zona CUBIERTA y dirección). Los índices
+  JSON son strings; una fila puede actuar sobre varios polígonos o no tener
+  superficie cuando una banda queda fuera de los faldones laterales.
+  Las zonas C&R conservan las claves UNO/UNO_PRIMA/DOS/TRES.
+
+El reparto SPRFV por faldón es el criterio propuesto de esta contribución:
+requiere confirmar técnicamente su interpretación para los faldones oblicuos,
+los casos simultáneos y el área de reducción de Cp antes de habilitar su uso
+en emisiones. Las pruebas de regresión y de cobertura no resuelven esa revisión.
+
+Fuente: [CIRSOC 102-2025, INTI](https://icomunicacion.inti.gob.ar/2025/cirsoc/Reglamento-CIRSOC-102-25.pdf),
+Figura 2.4-1 (pp. 86–87), Tablas C 5.3-6/7/8 (p. 144) y Figuras 5.3-2E/F/G
+(pp. 172–174). La implementación requiere revisión técnica antes de usarla en
+una emisión. No incorpora CIRSOC 102-2005 ni admite pendientes distintas,
+plantas irregulares o cubiertas sobre edificios por asimilación a aisladas.
